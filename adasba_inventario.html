@@ -1,0 +1,352 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>ADASBA - Inventario</title>
+  <style>
+    :root{ --celeste:#bfefff; --azul-text:#003054; --card:#ffffffaa }
+    html,body{height:100%;margin:0;font-family:Inter,system-ui,Segoe UI,Roboto,"Helvetica Neue",Arial}
+    body{
+      background: linear-gradient(180deg,var(--celeste) 0%, #e6f9ff 100%);
+      color:var(--azul-text);
+      display:flex;align-items:center;justify-content:center;padding:24px;
+    }
+    .app{width:100%;max-width:1100px;background:rgba(255,255,255,0.75);backdrop-filter: blur(6px);border-radius:12px;padding:18px;box-shadow:0 8px 30px rgba(0,0,0,0.08)}
+    header{display:flex;align-items:center;justify-content:space-between;gap:12px}
+    h1{margin:0;font-size:28px;letter-spacing:1px}
+    .grid{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:14px}
+    .card{background:var(--card);padding:12px;border-radius:10px;box-shadow:0 4px 16px rgba(0,0,0,0.04)}
+    label{display:block;font-size:13px;margin-bottom:6px}
+    input,select{width:100%;padding:8px;border-radius:6px;border:1px solid #cfeef8;margin-bottom:10px}
+    button{padding:8px 12px;border-radius:8px;border:0;background:#0077b6;color:white;cursor:pointer}
+    button.ghost{background:transparent;color:var(--azul-text);border:1px solid rgba(0,48,84,0.08)}
+    table{width:100%;border-collapse:collapse;font-size:14px}
+    th,td{padding:8px;border-bottom:1px solid rgba(0,48,84,0.06);text-align:left}
+    th{background:rgba(0,48,84,0.04)}
+    .right{text-align:right}
+    .controls{display:flex;gap:8px;align-items:center}
+    .small{font-size:12px;padding:6px 8px}
+    .muted{color:#2b5170aa;font-size:13px}
+    .alert{padding:8px;border-radius:8px;background:#fffbeb;color:#7a4a00}
+    @media (max-width:900px){.grid{grid-template-columns:1fr}}
+  </style>
+</head>
+<body>
+  <div class="app" id="app">
+    <header>
+      <h1>ADASBA</h1>
+      <div class="muted">Sistema simple de inventario — entrada y salida con hora exacta</div>
+    </header>
+
+    <section class="grid">
+      <div class="card">
+        <h3>Ingresar producto</h3>
+        <div>
+          <label for="add-name">Nombre</label>
+          <input id="add-name" placeholder="Ej: Tornillo M4" />
+
+          <label for="add-sku">SKU / Código (opcional)</label>
+          <input id="add-sku" placeholder="Ej: TORN-M4-001" />
+
+          <label for="add-qty">Cantidad</label>
+          <input id="add-qty" type="number" min="1" value="1" />
+
+          <label for="add-location">Ubicación (opcional)</label>
+          <input id="add-location" placeholder="Ej: Estante A" />
+
+          <div style="display:flex;gap:8px;align-items:center">
+            <button id="btn-add">Agregar al inventario</button>
+            <button id="btn-clear" class="ghost small">Limpiar</button>
+          </div>
+          <div id="add-msg" style="margin-top:10px"></div>
+        </div>
+      </div>
+
+      <div class="card">
+        <h3>Registrar salida</h3>
+        <div>
+          <label for="out-select">Producto (selecciona)</label>
+          <select id="out-select"></select>
+
+          <label for="out-qty">Cantidad a retirar</label>
+          <input id="out-qty" type="number" min="1" value="1" />
+
+          <label for="out-note">Nota (opcional)</label>
+          <input id="out-note" placeholder="Ej: para reparación" />
+
+          <div style="display:flex;gap:8px;align-items:center;margin-top:8px">
+            <button id="btn-out">Registrar salida</button>
+            <button id="btn-out-clear" class="ghost small">Limpiar</button>
+          </div>
+
+          <div class="muted" style="margin-top:10px">Al registrar la salida se guarda la hora exacta (fecha y hora) del evento.</div>
+        </div>
+      </div>
+    </section>
+
+    <section style="margin-top:14px">
+      <div class="card" style="margin-bottom:12px">
+        <div style="display:flex;justify-content:space-between;align-items:center">
+          <h3 style="margin:0">Inventario</h3>
+          <div class="controls">
+            <input id="search-inv" placeholder="Buscar por nombre o SKU" />
+            <button id="btn-export-inv" class="small">Exportar CSV</button>
+            <button id="btn-clear-storage" class="small ghost">Borrar almacenamiento</button>
+          </div>
+        </div>
+        <div style="overflow:auto;margin-top:10px">
+          <table id="inv-table">
+            <thead>
+              <tr><th>Nombre</th><th>SKU</th><th>Ubicación</th><th class="right">Cantidad</th><th>Acciones</th></tr>
+            </thead>
+            <tbody></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="card">
+        <h3>Registro de salidas</h3>
+        <div style="overflow:auto;margin-top:10px">
+          <table id="out-table">
+            <thead>
+              <tr><th>Nombre</th><th>SKU</th><th class="right">Cantidad</th><th>Hora exacta</th><th>Nota</th></tr>
+            </thead>
+            <tbody></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <div style="margin-top:12px;font-size:13px" class="muted">Consejo: la información se guarda localmente en tu navegador (LocalStorage). Puedes exportar tablas si quieres hacer respaldos.</div>
+  </div>
+
+  <script>
+    // Utilidades
+    const qs = s => document.querySelector(s);
+    const qsa = s => document.querySelectorAll(s);
+
+    // Elementos
+    const addName = qs('#add-name');
+    const addSku = qs('#add-sku');
+    const addQty = qs('#add-qty');
+    const addLocation = qs('#add-location');
+    const btnAdd = qs('#btn-add');
+    const btnClear = qs('#btn-clear');
+    const addMsg = qs('#add-msg');
+
+    const outSelect = qs('#out-select');
+    const outQty = qs('#out-qty');
+    const outNote = qs('#out-note');
+    const btnOut = qs('#btn-out');
+    const btnOutClear = qs('#btn-out-clear');
+
+    const invTableBody = qs('#inv-table tbody');
+    const outTableBody = qs('#out-table tbody');
+    const searchInv = qs('#search-inv');
+    const btnExportInv = qs('#btn-export-inv');
+    const btnClearStorage = qs('#btn-clear-storage');
+
+    // Datos
+    let inventory = []; // {id, name, sku, qty, location}
+    let outRecords = []; // {id, name, sku, qty, timestamp, note}
+
+    // LocalStorage keys
+    const LS_INV = 'adasba_inventory_v1';
+    const LS_OUT = 'adasba_out_v1';
+
+    function loadFromStorage(){
+      try{
+        const inv = JSON.parse(localStorage.getItem(LS_INV) || '[]');
+        const outs = JSON.parse(localStorage.getItem(LS_OUT) || '[]');
+        inventory = Array.isArray(inv) ? inv : [];
+        outRecords = Array.isArray(outs) ? outs : [];
+      }catch(e){ inventory = []; outRecords = [] }
+    }
+
+    function saveToStorage(){
+      localStorage.setItem(LS_INV, JSON.stringify(inventory));
+      localStorage.setItem(LS_OUT, JSON.stringify(outRecords));
+    }
+
+    function renderInventory(filter=''){
+      invTableBody.innerHTML = '';
+      const f = filter.trim().toLowerCase();
+      inventory.forEach(item=>{
+        if(f){
+          const hay = `${item.name} ${item.sku}`.toLowerCase();
+          if(!hay.includes(f)) return;
+        }
+        const tr = document.createElement('tr');
+        tr.innerHTML = `
+          <td>${escapeHtml(item.name)}</td>
+          <td>${escapeHtml(item.sku||'')}</td>
+          <td>${escapeHtml(item.location||'')}</td>
+          <td class="right">${item.qty}</td>
+          <td>
+            <button class="small" data-action="edit" data-id="${item.id}">Editar</button>
+            <button class="small" data-action="remove" data-id="${item.id}">Eliminar</button>
+            <button class="small" data-action="out" data-id="${item.id}">Sacar</button>
+          </td>
+        `;
+        invTableBody.appendChild(tr);
+      });
+      rebuildOutSelect();
+    }
+
+    function renderOuts(){
+      outTableBody.innerHTML = '';
+      outRecords.slice().reverse().forEach(r=>{
+        const tr = document.createElement('tr');
+        tr.innerHTML = `
+          <td>${escapeHtml(r.name)}</td>
+          <td>${escapeHtml(r.sku||'')}</td>
+          <td class="right">${r.qty}</td>
+          <td>${escapeHtml(r.timestamp)}</td>
+          <td>${escapeHtml(r.note||'')}</td>
+        `;
+        outTableBody.appendChild(tr);
+      });
+    }
+
+    function rebuildOutSelect(){
+      const prev = outSelect.value;
+      outSelect.innerHTML = '';
+      inventory.forEach(it => {
+        const opt = document.createElement('option');
+        opt.value = it.id;
+        opt.textContent = `${it.name} ${it.sku?`(${it.sku})`:''} — ${it.qty}`;
+        outSelect.appendChild(opt);
+      });
+      if(prev) outSelect.value = prev;
+    }
+
+    // Actions
+    btnAdd.addEventListener('click', ()=>{
+      const name = addName.value.trim();
+      const sku = addSku.value.trim();
+      const qty = parseInt(addQty.value,10) || 0;
+      const location = addLocation.value.trim();
+      if(!name){ showMsg(addMsg,'Debes indicar un nombre.','alert'); return }
+      if(qty <= 0){ showMsg(addMsg,'Cantidad debe ser mayor que 0.','alert'); return }
+
+      // si existe SKU igual, sumar cantidades (o si mismo nombre y SKU vacío, crear)
+      let existing = null;
+      if(sku){ existing = inventory.find(i=>i.sku && i.sku.toLowerCase()===sku.toLowerCase()); }
+      if(!existing){ existing = inventory.find(i=>i.name.toLowerCase()===name.toLowerCase() && (!i.sku && !sku)); }
+
+      if(existing){
+        existing.qty = Number(existing.qty) + qty;
+        showMsg(addMsg, `Se sumaron ${qty} a ${existing.name}. Nueva cantidad: ${existing.qty}`);
+      } else {
+        const id = 'p_'+Date.now();
+        inventory.push({id,name,sku,qty,location});
+        showMsg(addMsg, `Producto ${name} agregado al inventario.`);
+      }
+      saveToStorage();
+      renderInventory(searchInv.value);
+      clearAddForm();
+    });
+
+    btnClear.addEventListener('click', clearAddForm);
+    function clearAddForm(){ addName.value=''; addSku.value=''; addQty.value='1'; addLocation.value=''; addMsg.textContent=''; }
+
+    btnOut.addEventListener('click', ()=>{
+      const id = outSelect.value;
+      if(!id){ alert('No hay productos en inventario.'); return }
+      const qty = parseInt(outQty.value,10) || 0;
+      if(qty <= 0){ alert('Cantidad inválida'); return }
+      const item = inventory.find(i=>i.id===id);
+      if(!item){ alert('Producto no encontrado'); return }
+      if(qty > item.qty){ alert('No puedes retirar más de lo disponible'); return }
+
+      // registrar salida con hora exacta
+      const now = new Date();
+      const timestamp = now.toLocaleString('es-ES');
+      const note = outNote.value.trim();
+      outRecords.push({id:item.id,name:item.name,sku:item.sku,qty, timestamp, note});
+
+      item.qty = item.qty - qty;
+      if(item.qty <= 0){
+        // opcional: eliminar del inventario si llega a 0
+        // lo conservamos pero con qty 0 para historial
+        item.qty = 0;
+      }
+
+      saveToStorage();
+      renderInventory(searchInv.value);
+      renderOuts();
+      outQty.value = '1'; outNote.value='';
+    });
+
+    btnOutClear.addEventListener('click', ()=>{ outQty.value='1'; outNote.value=''; });
+
+    // Delegación para acciones en tabla
+    invTableBody.addEventListener('click', e=>{
+      const btn = e.target.closest('button');
+      if(!btn) return;
+      const action = btn.dataset.action;
+      const id = btn.dataset.id;
+      if(action==='edit'){
+        const item = inventory.find(i=>i.id===id); if(!item) return;
+        const newName = prompt('Editar nombre', item.name); if(newName==null) return;
+        item.name = newName.trim() || item.name;
+        const newSku = prompt('Editar SKU', item.sku||''); if(newSku!=null) item.sku = newSku.trim();
+        const newLoc = prompt('Editar ubicación', item.location||''); if(newLoc!=null) item.location = newLoc.trim();
+        const newQty = prompt('Editar cantidad', item.qty); if(newQty!=null){ const n = parseInt(newQty,10); if(!isNaN(n)) item.qty = n }
+        saveToStorage(); renderInventory(searchInv.value);
+      } else if(action==='remove'){
+        if(!confirm('¿Eliminar este producto del inventario? Se registrará la eliminación permanentemente.')) return;
+        inventory = inventory.filter(i=>i.id!==id);
+        saveToStorage(); renderInventory(searchInv.value);
+      } else if(action==='out'){
+        const item = inventory.find(i=>i.id===id); if(!item) return;
+        const q = prompt(`Cantidad a sacar de ${item.name} (disponible: ${item.qty})`, '1');
+        if(q==null) return;
+        const n = parseInt(q,10);
+        if(isNaN(n) || n<=0){ alert('Cantidad inválida'); return }
+        if(n>item.qty){ alert('No hay suficiente stock'); return }
+        const now = new Date();
+        const timestamp = now.toLocaleString('es-ES');
+        outRecords.push({id:item.id,name:item.name,sku:item.sku,qty:n,timestamp,note:'Salida manual desde tabla'});
+        item.qty -= n; if(item.qty<0) item.qty=0;
+        saveToStorage(); renderInventory(searchInv.value); renderOuts();
+      }
+    });
+
+    // Buscar
+    searchInv.addEventListener('input', ()=> renderInventory(searchInv.value));
+
+    // Export CSV
+    btnExportInv.addEventListener('click', ()=>{
+      const rows = [];
+      rows.push(['Nombre','SKU','Ubicación','Cantidad']);
+      inventory.forEach(i=> rows.push([i.name||'',i.sku||'',i.location||'',String(i.qty||0)]));
+      downloadCSV(rows,'inventario.csv');
+    });
+
+    // Clear storage
+    btnClearStorage.addEventListener('click', ()=>{
+      if(!confirm('Esto borrará TODO el inventario y el historial de salidas en este navegador. ¿Continuar?')) return;
+      localStorage.removeItem(LS_INV); localStorage.removeItem(LS_OUT);
+      inventory = []; outRecords = [];
+      renderInventory(); renderOuts();
+    });
+
+    // Helpers
+    function showMsg(el,txt,type){ el.innerHTML = `<div class="${type||''}">${escapeHtml(txt)}</div>`; setTimeout(()=>{ el.textContent=''; },3000) }
+    function escapeHtml(s){ if(!s && s!==0) return ''; return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;') }
+    function downloadCSV(rows, filename){
+      const csv = rows.map(r=> r.map(c=> '"'+String(c).replace(/"/g,'""')+'"').join(',')).join('\n');
+      const blob = new Blob([csv],{type:'text/csv;charset=utf-8;'});
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a'); a.href=url; a.download = filename; document.body.appendChild(a); a.click(); a.remove(); URL.revokeObjectURL(url);
+    }
+
+    // Inicialización
+    function init(){ loadFromStorage(); renderInventory(); renderOuts(); }
+    init();
+
+  </script>
+</body>
+</html>
